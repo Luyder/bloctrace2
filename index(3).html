@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Trace & Blob Tracker — detección de movimiento, tracking de objetos y fragmentos visuales en tiempo real sobre video.">
+<meta property="og:title" content="Trace & Blob Tracker">
+<meta property="og:description" content="Motion tracking visual effect tool. Upload a video, track objects, export with effects.">
+<meta name="theme-color" content="#0a0a0a">
+<title>Trace & Blob Tracker</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --bg:#0a0a0a; --s:#111; --s2:#1a1a1a; --b:#2a2a2a; --t:#eee; --t2:#666; }
+  body { background:var(--bg); color:var(--t); font-family:'Courier New',monospace; min-height:100vh; padding:20px; }
+  h1 { font-size:11px; font-weight:400; letter-spacing:5px; text-transform:uppercase; color:var(--t2); margin-bottom:20px; }
+  h1 span { color:var(--t); }
+  .layout { display:grid; grid-template-columns:260px 1fr; gap:14px; max-width:1600px; }
+  .panel { background:var(--s); border:1px solid var(--b); border-radius:3px; padding:14px; margin-bottom:10px; }
+  .pt { font-size:8px; letter-spacing:3px; text-transform:uppercase; color:var(--t2); margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid var(--b); }
+  .upload-zone { border:1px dashed var(--b); border-radius:2px; padding:16px 10px; text-align:center; cursor:pointer; background:var(--s2); margin-bottom:10px; transition:border-color 0.2s; }
+  .upload-zone:hover,.upload-zone.drag { border-color:#fff; }
+  .upload-zone p { font-size:11px; color:var(--t2); margin-bottom:3px; }
+  .upload-zone small { font-size:9px; color:#444; }
+  .ctrl { margin-bottom:9px; }
+  .cr { display:flex; justify-content:space-between; margin-bottom:4px; }
+  .cr label { font-size:9px; color:var(--t2); letter-spacing:1px; text-transform:uppercase; }
+  .cr .v { font-size:9px; color:var(--t); font-weight:700; min-width:36px; text-align:right; }
+  input[type=range] { width:100%; -webkit-appearance:none; height:1px; background:var(--b); outline:none; cursor:pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:9px; height:9px; background:#fff; border-radius:0; cursor:pointer; }
+  input[type=range]::-moz-range-thumb { width:9px; height:9px; background:#fff; border-radius:0; border:none; cursor:pointer; }
+  .egrid { display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-bottom:10px; }
+  .eb { padding:6px 4px; border:1px solid var(--b); border-radius:2px; font-size:8px; letter-spacing:2px; text-transform:uppercase; cursor:pointer; background:var(--s2); color:var(--t2); transition:all 0.15s; text-align:center; font-family:'Courier New',monospace; }
+  .eb.on { background:#fff; color:#000; border-color:#fff; font-weight:700; }
+  .eb:hover:not(.on) { border-color:#555; color:var(--t); }
+  .btn { width:100%; padding:8px; border:1px solid var(--b); border-radius:2px; background:var(--s2); color:var(--t2); font-size:8px; letter-spacing:2px; text-transform:uppercase; cursor:pointer; font-family:'Courier New',monospace; transition:all 0.15s; margin-bottom:6px; }
+  .btn:hover:not(:disabled) { border-color:#aaa; color:var(--t); }
+  .btn:disabled { opacity:0.3; cursor:default; }
+  .btn.primary { border-color:#fff; color:#fff; }
+  .btn.primary:hover:not(:disabled) { background:#fff; color:#000; }
+  .btn.rec { border-color:#f44; color:#f44; animation:pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.4} }
+  select { width:100%; background:var(--s2); color:var(--t); border:1px solid var(--b); padding:5px 7px; font-size:9px; font-family:'Courier New',monospace; border-radius:2px; margin-bottom:6px; outline:none; cursor:pointer; }
+  hr.d { border:none; border-top:1px solid var(--b); margin:10px 0; }
+  .canvas-area { display:flex; flex-direction:column; gap:8px; }
+  .cw { position:relative; background:#000; border:1px solid var(--b); border-radius:3px; overflow:hidden; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
+  .cw canvas { position:absolute; top:0; left:0; width:100%; height:100%; }
+  #vc{z-index:1;} #ec{z-index:2;}
+  #ph { z-index:3; position:relative; text-align:center; pointer-events:none; }
+  #ph .big { font-size:28px; color:#1e1e1e; margin-bottom:6px; }
+  #ph p { font-size:10px; color:#2a2a2a; letter-spacing:3px; }
+  .playbar { display:none; align-items:center; gap:8px; background:var(--s); border:1px solid var(--b); border-radius:3px; padding:8px 12px; }
+  .pbtn { width:26px; height:26px; border:1px solid var(--b); background:var(--s2); color:var(--t); border-radius:2px; cursor:pointer; font-size:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .pbtn:hover { border-color:#666; }
+  #seekBar { flex:1; }
+  #tl { font-size:9px; color:var(--t2); white-space:nowrap; min-width:70px; text-align:right; }
+  .info-bar { font-size:9px; color:#333; letter-spacing:1px; padding:4px 0; min-height:18px; border-top:1px solid var(--b); margin-top:2px; }
+  .exps { font-size:8px; color:var(--t2); letter-spacing:1px; text-align:center; min-height:12px; margin-top:3px; }
+  .exps.active { color:#f44; }
+</style>
+</head>
+<body>
+<h1>TRACE & <span>BLOB TRACKER</span></h1>
+<div class="layout">
+  <div>
+    <!-- UPLOAD -->
+    <div class="panel">
+      <div class="pt">Entrada</div>
+      <div class="upload-zone" id="dz" onclick="document.getElementById('fi').click()">
+        <div style="font-size:16px;color:#2a2a2a;margin-bottom:5px;">▶</div>
+        <p>Arrastra un video o haz clic</p>
+        <small>MP4 · WebM · MOV</small>
+        <input type="file" id="fi" accept="video/*" style="display:none">
+      </div>
+      <div id="fi2" style="font-size:8px;color:#3a3a3a;text-align:center;margin-top:-4px;"></div>
+    </div>
+
+    <!-- DETECTION -->
+    <div class="panel">
+      <div class="pt">Detección</div>
+      <div class="ctrl"><div class="cr"><label>Sensibilidad</label><span class="v" id="sv">22</span></div><input type="range" id="sens" min="5" max="80" value="22" step="1"></div>
+      <div class="ctrl"><div class="cr"><label>Máx. blobs</label><span class="v" id="mbv">5</span></div><input type="range" id="maxBlobs" min="1" max="12" value="5" step="1"></div>
+      <div class="ctrl"><div class="cr"><label>Tamaño mín. caja</label><span class="v" id="mnv">20</span>px</div><input type="range" id="minSz" min="8" max="200" value="20" step="2"></div>
+      <div class="ctrl"><div class="cr"><label>Tamaño máx. caja</label><span class="v" id="mxv">300</span>px</div><input type="range" id="maxSz" min="50" max="800" value="300" step="10"></div>
+      <hr class="d">
+      <div class="ctrl"><div class="cr"><label>Duración blob</label><span class="v" id="bdv">1.5</span>s</div><input type="range" id="blobDur" min="10" max="300" value="45" step="5"></div>
+      <div class="ctrl"><div class="cr"><label>Fade in / out</label><span class="v" id="fdv">0.3</span>s</div><input type="range" id="fadeDur" min="3" max="90" value="9" step="1"></div>
+      <div class="ctrl"><div class="cr"><label>Suavizado</label><span class="v" id="smv">0.88</span></div><input type="range" id="smooth" min="0" max="97" value="88" step="1"></div>
+      <hr class="d">
+      <div class="ctrl"><div class="cr"><label>Trail length</label><span class="v" id="tv">35</span></div><input type="range" id="trl" min="5" max="120" value="35" step="1"></div>
+      <div class="ctrl"><div class="cr"><label>Opacidad</label><span class="v" id="ov">90</span>%</div><input type="range" id="opa" min="10" max="100" value="90" step="1"></div>
+      <div class="ctrl"><div class="cr"><label>Escala fragmento</label><span class="v" id="fsv">1.0</span>x</div><input type="range" id="fragScale" min="3" max="40" value="10" step="1"></div>
+      <div class="ctrl"><div class="cr"><label>Distancia fragmento</label><span class="v" id="fdstv">180</span>px</div><input type="range" id="fragDist" min="40" max="600" value="180" step="10"></div>
+    </div>
+
+    <!-- EFFECTS -->
+    <div class="panel">
+      <div class="pt">Efectos</div>
+      <div class="egrid">
+        <button class="eb on" data-m="blob">BLOB BOX</button>
+        <button class="eb on" data-m="fragment">FRAGMENT</button>
+        <button class="eb on" data-m="trail">TRAIL</button>
+        <button class="eb" data-m="skeleton">SKELETON</button>
+        <button class="eb" data-m="heatmap">HEATMAP</button>
+        <button class="eb" data-m="overlay">OVERLAY</button>
+        <button class="eb" data-m="bw" style="grid-column:1/-1">B&W FONDO</button>
+      </div>
+      <button class="btn primary" id="selBtn" disabled>⊕ SELECCIONAR OBJETO</button>
+      <div id="selInfo" style="font-size:8px;color:#444;letter-spacing:1px;text-align:center;min-height:12px;margin-top:-2px;"></div>
+    </div>
+
+    <!-- EXPORT -->
+    <div class="panel">
+      <div class="pt">Exportar</div>
+      <select id="bitrate"><option value="20000000">20 Mbps — alta calidad</option><option value="10000000" selected>10 Mbps — recomendado</option><option value="5000000">5 Mbps — liviano</option></select>
+      <button class="btn primary" id="recBtn" disabled>● INICIAR GRABACIÓN</button>
+      <button class="btn" id="stopBtn" disabled>■ DETENER Y DESCARGAR</button>
+      <div class="exps" id="exps"></div>
+    </div>
+  </div>
+
+  <!-- CANVAS -->
+  <div class="canvas-area">
+    <div class="cw" id="cw">
+      <canvas id="vc"></canvas>
+      <canvas id="ec"></canvas>
+      <canvas id="sc" style="position:absolute;top:0;left:0;width:100%;height:100%;z-index:3;display:none;cursor:crosshair;"></canvas>
+      <div id="ph"><div class="big">▶</div><p>SUBE UN VIDEO PARA COMENZAR</p></div>
+    </div>
+    <div class="playbar" id="pb">
+      <button class="pbtn" id="pp">▶</button>
+      <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1">
+      <span id="tl">0:00 / 0:00</span>
+    </div>
+    <div class="info-bar" id="inf">—</div>
+  </div>
+</div>
+
+<video id="hv" style="display:none" playsinline></video>
+<canvas id="proc" style="display:none"></canvas>
+<canvas id="bwc" style="display:none"></canvas>
+
+<script>
+// ─── CANVAS / CONTEXT SETUP ───────────────────────────────────────────
+const vid  = document.getElementById('hv');
+const vc   = document.getElementById('vc');
+const ec   = document.getElementById('ec');
+const proc = document.getElementById('proc');
+const vctx = vc.getContext('2d');
+const ectx = ec.getContext('2d');
+const pctx = proc.getContext('2d', {willReadFrequently:true});
+const bwc  = document.getElementById('bwc');
+const bwctx= bwc.getContext('2d');
+
+const SCALE = 0.25;   // processing resolution (1/4)
+const FPS   = 30;
+const PAD   = 8;      // padding around blob bounding box
+
+let W=0, H=0, PW=0, PH=0;
+let isPaused   = false;
+let animId     = null;
+let prevPx     = null;
+let heatBuf    = null;
+let trails     = [];
+let managedBlobs = [];
+let blobId     = 0;
+let effects    = new Set(['blob','fragment','trail']);
+
+// ─── PARAMS ───────────────────────────────────────────────────────────
+let p = {
+  sens:22, maxBlobs:5, minSz:20, maxSz:300,
+  blobDur:45, fadeDur:9, smooth:0.88,
+  trl:35, opa:90, fragScale:1.0, fragDist:180
+};
+
+// ─── SLIDERS ──────────────────────────────────────────────────────────
+[
+  {id:'sens',     out:'sv',  key:'sens',      fmt:v=>v},
+  {id:'maxBlobs', out:'mbv', key:'maxBlobs',  fmt:v=>v},
+  {id:'minSz',    out:'mnv', key:'minSz',     fmt:v=>v},
+  {id:'maxSz',    out:'mxv', key:'maxSz',     fmt:v=>v},
+  {id:'blobDur',  out:'bdv', key:'blobDur',   fmt:v=>(v/FPS).toFixed(1)},
+  {id:'fadeDur',  out:'fdv', key:'fadeDur',   fmt:v=>(v/FPS).toFixed(1)},
+  {id:'smooth',   out:'smv', key:'smooth',    fmt:v=>(v/100).toFixed(2), parse:v=>v/100},
+  {id:'trl',      out:'tv',  key:'trl',       fmt:v=>v},
+  {id:'opa',      out:'ov',  key:'opa',       fmt:v=>v},
+  {id:'fragScale',out:'fsv', key:'fragScale', fmt:v=>(v/10).toFixed(1), parse:v=>v/10},
+  {id:'fragDist', out:'fdstv',key:'fragDist', fmt:v=>v},
+].forEach(({id,out,key,fmt,parse})=>{
+  document.getElementById(id).addEventListener('input', e=>{
+    const raw=parseInt(e.target.value);
+    p[key] = parse ? parse(raw) : raw;
+    document.getElementById(out).textContent = fmt(raw);
+  });
+});
+
+document.querySelectorAll('.eb').forEach(b=>{
+  b.addEventListener('click',()=>{
+    const m=b.dataset.m;
+    effects.has(m)?effects.delete(m):effects.add(m);
+    b.classList.toggle('on');
+    if(m==='heatmap'&&effects.has('heatmap')&&heatBuf) heatBuf.fill(0);
+  });
+});
+
+// ─── UPLOAD ───────────────────────────────────────────────────────────
+const dz=document.getElementById('dz');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag'));
+dz.addEventListener('drop',e=>{
+  e.preventDefault(); dz.classList.remove('drag');
+  const f=e.dataTransfer.files[0];
+  if(f&&f.type.startsWith('video/')) loadVid(f);
+});
+document.getElementById('fi').addEventListener('change',e=>{
+  if(e.target.files[0]) loadVid(e.target.files[0]);
+});
+
+function loadVid(f) {
+  document.getElementById('fi2').textContent = f.name+' · '+(f.size/1024/1024).toFixed(1)+' MB';
+  vid.src=URL.createObjectURL(f); vid.load();
+  vid.onloadedmetadata=()=>{
+    W=vid.videoWidth; H=vid.videoHeight;
+    PW=Math.floor(W*SCALE); PH=Math.floor(H*SCALE);
+    vc.width=W; vc.height=H;
+    ec.width=W; ec.height=H;
+    bwc.width=W; bwc.height=H;
+    proc.width=PW; proc.height=PH;
+    heatBuf=new Float32Array(PW*PH);
+    prevPx=null; trails=[]; managedBlobs=[];
+    document.getElementById('ph').style.display='none';
+    document.getElementById('pb').style.display='flex';
+    document.getElementById('recBtn').disabled=false;
+    document.getElementById('selBtn').disabled=false;
+    isPaused=false; vid.play();
+    document.getElementById('pp').textContent='⏸';
+    if(animId) cancelAnimationFrame(animId);
+    loop();
+  };
+}
+
+// ─── PLAYBACK ─────────────────────────────────────────────────────────
+document.getElementById('pp').addEventListener('click',()=>{
+  if(vid.paused){ vid.play(); isPaused=false; document.getElementById('pp').textContent='⏸'; }
+  else { vid.pause(); isPaused=true; document.getElementById('pp').textContent='▶'; }
+});
+document.getElementById('seekBar').addEventListener('input',e=>{
+  if(!vid.duration) return;
+  vid.currentTime=(e.target.value/100)*vid.duration;
+  prevPx=null; trails=[]; managedBlobs=[];
+  if(heatBuf) heatBuf.fill(0);
+});
+vid.addEventListener('timeupdate',()=>{
+  if(vid.duration) document.getElementById('seekBar').value=(vid.currentTime/vid.duration)*100;
+  document.getElementById('tl').textContent=fmt(vid.currentTime)+' / '+fmt(vid.duration);
+});
+vid.addEventListener('ended',()=>{ document.getElementById('pp').textContent='▶'; isPaused=true; if(isRecording)stopRecording(); });
+function fmt(s){ s=Math.floor(s||0); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+// ─── RECORDING ────────────────────────────────────────────────────────
+let mediaRecorder=null, recordedChunks=[], isRecording=false;
+document.getElementById('recBtn').addEventListener('click', startRecording);
+document.getElementById('stopBtn').addEventListener('click', stopRecording);
+
+function startRecording() {
+  if(!W) return; recordedChunks=[];
+  // Always original resolution
+  const outW=W, outH=H;
+  const cc=document.createElement('canvas'); cc.width=outW; cc.height=outH;
+  window._rCtx=cc.getContext('2d'); window._rCv=cc; window._rW=outW; window._rH=outH;
+  const br=parseInt(document.getElementById('bitrate').value);
+  // Prefer MP4/H264, fall back to WebM
+  const types=[
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm'
+  ];
+  let mt=''; for(const t of types){ if(MediaRecorder.isTypeSupported(t)){mt=t;break;} }
+  window._recMime=mt;
+  const stream=cc.captureStream(30);
+  mediaRecorder=new MediaRecorder(stream,{mimeType:mt||undefined,videoBitsPerSecond:br});
+  mediaRecorder.ondataavailable=e=>{ if(e.data.size>0) recordedChunks.push(e.data); };
+  mediaRecorder.onstop=downloadRec; mediaRecorder.start(100); isRecording=true;
+  document.getElementById('recBtn').disabled=true;
+  document.getElementById('recBtn').classList.add('rec');
+  document.getElementById('recBtn').textContent='● GRABANDO...';
+  document.getElementById('stopBtn').disabled=false;
+  document.getElementById('exps').textContent='REC · '+outW+'×'+outH+' · '+(mt.includes('mp4')?'MP4':'WebM');
+  document.getElementById('exps').classList.add('active');
+  if(vid.paused){ vid.currentTime=0; vid.play(); isPaused=false; document.getElementById('pp').textContent='⏸'; }
+}
+function stopRecording(){
+  if(!mediaRecorder) return; mediaRecorder.stop(); isRecording=false; window._rCv=null;
+  document.getElementById('recBtn').disabled=false;
+  document.getElementById('recBtn').classList.remove('rec');
+  document.getElementById('recBtn').textContent='● INICIAR GRABACIÓN';
+  document.getElementById('stopBtn').disabled=true;
+  document.getElementById('exps').textContent='Procesando...';
+  document.getElementById('exps').classList.remove('active');
+}
+function downloadRec(){
+  const mime=window._recMime||'';
+  const ext=mime.includes('mp4')?'mp4':'webm';
+  const blob=new Blob(recordedChunks,{type:mime||'video/webm'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='trace_blob_'+W+'x'+H+'.'+ext; a.click();
+  document.getElementById('exps').textContent='Descargado · '+(blob.size/1024/1024).toFixed(1)+' MB · '+ext.toUpperCase();
+  recordedChunks=[];
+}
+
+// ─── MANUAL SELECTION TOOL ───────────────────────────────────────────
+const sc   = document.getElementById('sc');
+const sctx = sc.getContext('2d');
+let selMode=false, selDrag=false;
+let selSX=0,selSY=0,selEX=0,selEY=0;
+
+document.getElementById('selBtn').addEventListener('click',()=>{
+  if(!W) return;
+  selMode=!selMode;
+  sc.style.display=selMode?'block':'none';
+  sctx.clearRect(0,0,sc.width,sc.height);
+  document.getElementById('selBtn').textContent=selMode?'✕ CANCELAR SELECCIÓN':'⊕ SELECCIONAR OBJETO';
+  document.getElementById('selInfo').textContent=selMode?'Haz clic y arrastra sobre el video':'';
+  // Sync sc canvas size to video canvas
+  sc.width=W; sc.height=H;
+});
+
+function selCanvasCoords(e){
+  const rect=sc.getBoundingClientRect();
+  return [
+    (e.clientX-rect.left)*(W/rect.width),
+    (e.clientY-rect.top)*(H/rect.height)
+  ];
+}
+
+sc.addEventListener('mousedown',e=>{
+  if(!selMode) return;
+  [selSX,selSY]=selCanvasCoords(e);
+  selEX=selSX; selEY=selSY; selDrag=true;
+});
+sc.addEventListener('mousemove',e=>{
+  if(!selDrag) return;
+  [selEX,selEY]=selCanvasCoords(e);
+  // Draw live selection rect
+  sctx.clearRect(0,0,sc.width,sc.height);
+  const rx=Math.min(selSX,selEX),ry=Math.min(selSY,selEY);
+  const rw=Math.abs(selEX-selSX),rh=Math.abs(selEY-selSY);
+  // Dim outside
+  sctx.fillStyle='rgba(0,0,0,0.35)';
+  sctx.fillRect(0,0,sc.width,sc.height);
+  sctx.clearRect(rx,ry,rw,rh);
+  // Border
+  sctx.strokeStyle='#fff'; sctx.lineWidth=1.5;
+  sctx.strokeRect(rx,ry,rw,rh);
+  // Corner ticks
+  const tk=10; sctx.lineWidth=2.5;
+  [[rx,ry,tk,0,0,tk],[rx+rw,ry,-tk,0,0,tk],[rx,ry+rh,tk,0,0,-tk],[rx+rw,ry+rh,-tk,0,0,-tk]].forEach(([ox,oy,a1,b1,a2,b2])=>{
+    sctx.beginPath();sctx.moveTo(ox+a1,oy+b1);sctx.lineTo(ox,oy);sctx.lineTo(ox+a2,oy+b2);sctx.stroke();
+  });
+  // Size label
+  sctx.fillStyle='rgba(255,255,255,0.8)'; sctx.font='10px Courier New';
+  sctx.fillText(Math.round(rw)+'×'+Math.round(rh),rx+4,ry-4);
+});
+
+sc.addEventListener('mouseup',e=>{
+  if(!selDrag) return; selDrag=false;
+  [selEX,selEY]=selCanvasCoords(e);
+  const rx=Math.min(selSX,selEX),ry=Math.min(selSY,selEY);
+  const rw=Math.abs(selEX-selSX),rh=Math.abs(selEY-selSY);
+  if(rw<10||rh<10){
+    document.getElementById('selInfo').textContent='Área muy pequeña, intenta de nuevo';
+    sctx.clearRect(0,0,sc.width,sc.height); return;
+  }
+  // Create manual blob from selection
+  spawnManualBlob(rx,ry,rw,rh);
+  // Exit sel mode
+  selMode=false; selDrag=false;
+  sc.style.display='none';
+  sctx.clearRect(0,0,sc.width,sc.height);
+  document.getElementById('selBtn').textContent='⊕ SELECCIONAR OBJETO';
+  document.getElementById('selInfo').textContent='Objeto añadido — '+Math.round(rw)+'×'+Math.round(rh)+'px';
+});
+
+function spawnManualBlob(rx,ry,rw,rh){
+  const cx=rx+rw/2, cy=ry+rh/2;
+  // Capture snapshot of selection
+  const snap_c=document.createElement('canvas');
+  snap_c.width=Math.round(rw); snap_c.height=Math.round(rh);
+  snap_c.getContext('2d').drawImage(vc,rx,ry,rw,rh,0,0,rw,rh);
+  const snap={canvas:snap_c,x:rx,y:ry,w:Math.round(rw),h:Math.round(rh)};
+
+  // Fragment placement: opposite side of canvas from selection center
+  const ang=Math.random()*Math.PI*2;
+  const fs0=p.fragScale, fw0=rw*fs0, fh0=rh*fs0;
+  let fcx=cx+Math.cos(ang)*p.fragDist, fcy=cy+Math.sin(ang)*p.fragDist;
+  fcx=Math.max(fw0/2+6,Math.min(W-fw0/2-6,fcx));
+  fcy=Math.max(fh0/2+6,Math.min(H-fh0/2-6,fcy));
+
+  // Track canvas: same region
+  const tc=document.createElement('canvas');
+  tc.width=Math.round(rw); tc.height=Math.round(rh);
+  tc.getContext('2d').drawImage(vc,rx,ry,rw,rh,0,0,rw,rh);
+
+  managedBlobs.push({
+    id:blobId++, cx,cy, w:rw, h:rh,
+    minX:rx,minY:ry,
+    age:0, state:'live', snap,
+    angle:ang, fragFcx:fcx, fragFcy:fcy,
+    trackX:cx, trackY:cy,
+    trackW:Math.round(rw), trackH:Math.round(rh),
+    trackCanvas:tc,
+    trackScore:1,
+    dispX:cx, dispY:cy,
+    manual:true  // flag — won't be killed by motion detector
+  });
+}
+
+// ─── MAIN LOOP ────────────────────────────────────────────────────────
+function loop() {
+  animId=requestAnimationFrame(loop);
+  if(vid.readyState<2) return;
+  if(isPaused) return;  // full freeze on pause
+
+  vctx.drawImage(vid,0,0,W,H);
+  // B&W background: draw desaturated version over vc, keep color in bwc
+  if(effects.has('bw')){
+    bwctx.drawImage(vid,0,0,W,H);  // bwc always has full color for fragments
+    vctx.filter='grayscale(1)';
+    vctx.drawImage(vid,0,0,W,H);
+    vctx.filter='none';
+  } else {
+    bwctx.drawImage(vid,0,0,W,H);
+  }
+  pctx.drawImage(vid,0,0,PW,PH);
+  const cur=pctx.getImageData(0,0,PW,PH);
+
+  if(!prevPx){ prevPx=new Uint8ClampedArray(cur.data); return; }
+
+  const diff=getDiff(prevPx,cur.data,PW,PH,p.sens);
+  const rawBlobs=detectBlobs(diff,PW,PH).slice(0,p.maxBlobs*2);
+  updateManagedBlobs(rawBlobs);
+  if(effects.has('heatmap')) updateHeat(diff);
+  if(effects.has('fragment')) updateTrackers();
+  renderAll(diff);
+  // Reuse buffer — avoids GC pressure from slice()
+  prevPx.set(cur.data);
+
+  if(isRecording&&window._rCv){
+    window._rCtx.clearRect(0,0,window._rW,window._rH);
+    window._rCtx.drawImage(vc,0,0,window._rW,window._rH);
+    window._rCtx.drawImage(ec,0,0,window._rW,window._rH);
+  }
+}
+
+// ─── BLOB LIFECYCLE ───────────────────────────────────────────────────
+function updateManagedBlobs(rawBlobs) {
+  const sx=W/PW, sy=H/PH;
+
+  // Age all blobs
+  for(const mb of managedBlobs){
+    mb.age++;
+    if(mb.state==='live' && mb.age>=p.blobDur) mb.state='out';
+    if(mb.state==='out'  && mb.age>=p.blobDur+p.fadeDur) mb.state='dead';
+  }
+  managedBlobs=managedBlobs.filter(b=>b.state!=='dead');
+
+  // Match raw detections to existing managed blobs
+  const used=new Set();
+  for(const rb of rawBlobs){
+    const rbx=rb.cx*sx, rby=rb.cy*sy;
+    let best=null, bestD=Infinity;
+    for(const mb of managedBlobs){
+      if(used.has(mb.id)) continue;
+      const d=Math.hypot(mb.cx-rbx, mb.cy-rby);
+      const threshold=Math.max(mb.w,mb.h,80)*1.6;
+      if(d<bestD && d<threshold){ bestD=d; best=mb; }
+    }
+    if(best){
+      used.add(best.id);
+      const s=p.smooth;
+      // Clamp new raw size to maxSz before smoothing
+      const rw=Math.min(rb.w*sx, p.maxSz);
+      const rh=Math.min(rb.h*sy, p.maxSz);
+      best.cx  =best.cx*s   + rbx*(1-s);
+      best.cy  =best.cy*s   + rby*(1-s);
+      best.w   =best.w*s    + rw*(1-s);
+      best.h   =best.h*s    + rh*(1-s);
+      best.minX=best.cx-best.w/2;
+      best.minY=best.cy-best.h/2;
+      if(best.state==='out'){ best.age=0; best.state='live'; }
+    } else {
+      // Birth new blob — only if below limit
+      const alive=managedBlobs.filter(b=>b.state==='live').length;
+      if(alive>=p.maxBlobs) continue;
+      const bwRaw=rb.w*sx, bhRaw=rb.h*sy;
+      const bw=Math.min(bwRaw, p.maxSz);
+      const bh=Math.min(bhRaw, p.maxSz);
+      // Skip if below minSz
+      if(bw<p.minSz || bh<p.minSz) continue;
+      const cx=rbx, cy=rby;
+      // Snapshot: capture the exact pixel region at birth from the VIDEO canvas
+      const snapPad=PAD;
+      const sx0=Math.max(0, Math.round(cx-bw/2-snapPad));
+      const sy0=Math.max(0, Math.round(cy-bh/2-snapPad));
+      const sw =Math.min(Math.round(bw+snapPad*2), W-sx0);
+      const sh =Math.min(Math.round(bh+snapPad*2), H-sy0);
+      let snap=null;
+      if(sw>4 && sh>4){
+        const tc=document.createElement('canvas');
+        tc.width=sw; tc.height=sh;
+        tc.getContext('2d').drawImage(vc, sx0,sy0,sw,sh, 0,0,sw,sh);
+        snap={canvas:tc, x:sx0, y:sy0, w:sw, h:sh};
+      }
+      // Fixed fragment position computed once at birth
+      const ang  = Math.random() * Math.PI * 2;
+      const fdist = p.fragDist;
+      const fs0   = p.fragScale;
+      const fw0   = (snap ? snap.w : 60) * fs0;
+      const fh0   = (snap ? snap.h : 60) * fs0;
+      let snapFcx = cx + Math.cos(ang) * fdist;
+      let snapFcy = cy + Math.sin(ang) * fdist;
+      snapFcx = Math.max(fw0/2+4, Math.min(W-fw0/2-4, snapFcx));
+      snapFcy = Math.max(fh0/2+4, Math.min(H-fh0/2-4, snapFcy));
+      managedBlobs.push({
+        id:blobId++, cx, cy, w:bw, h:bh,
+        minX:cx-bw/2, minY:cy-bh/2,
+        age:0, state:'live', snap,
+        angle: ang,
+        fragFcx: snapFcx,
+        fragFcy: snapFcy,
+        // Independent tracker for the fragment content
+        trackX: cx,   // current tracked position (moves independently)
+        trackY: cy,
+        trackW: Math.round(bw*0.5),  // search patch size
+        trackH: Math.round(bh*0.5),
+        trackCanvas: (()=>{ // small grayscale patch for matching
+          const pw=Math.round(bw*0.5), ph=Math.round(bh*0.5);
+          const tc=document.createElement('canvas'); tc.width=pw; tc.height=ph;
+          tc.getContext('2d').drawImage(vc, Math.round(cx-pw/2), Math.round(cy-ph/2), pw,ph, 0,0,pw,ph);
+          return tc;
+        })()
+      });
+    }
+  }
+
+  // Trail from live blobs
+  if(effects.has('trail')){
+    managedBlobs.filter(b=>b.state==='live').forEach(mb=>{
+      trails.push({x:mb.cx, y:mb.cy, age:0, w:mb.w, h:mb.h});
+    });
+    trails.forEach(t=>t.age++);
+    trails=trails.filter(t=>t.age<p.trl);
+  }
+}
+
+function getBlobAlpha(mb){
+  if(mb.age<p.fadeDur) return mb.age/p.fadeDur;         // fade in
+  if(mb.state==='live') return 1.0;                      // full
+  return Math.max(0, 1-(mb.age-p.blobDur)/p.fadeDur);   // fade out
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────
+function renderAll(diff){
+  ectx.clearRect(0,0,W,H);
+  ectx.save();
+  const base=p.opa/100;
+
+  if(diff && effects.has('overlay')) drawOverlay(diff);
+  if(effects.has('heatmap'))         drawHeat();
+  if(effects.has('trail'))           drawTrails(base);
+  if(effects.has('skeleton'))        drawSkeleton(base);
+
+  // Draw fragment FIRST (behind the blob box)
+  if(effects.has('fragment')) drawFragments(base);
+  if(effects.has('blob'))     drawBlobs(base);
+
+  ectx.restore();
+  const live=managedBlobs.filter(b=>b.state!=='dead');
+  document.getElementById('inf').textContent=live.length>0
+    ? live.slice(0,6).map((b,i)=>`B${i+1}(${Math.round(b.cx)},${Math.round(b.cy)} ${Math.round(b.w)}×${Math.round(b.h)})`).join('  ')
+    : '— sin movimiento detectado';
+}
+
+// ─── DRAW: BLOB BOX (invisible) ───────────────────────────────────────
+function drawBlobs(base){ /* intentionally empty — no markers */ }
+
+// ─── TEMPLATE MATCHING TRACKER ───────────────────────────────────────
+// ─── NCC TRACKER (Web Worker off main thread) ────────────────────────
+// The heavy NCC math runs in a Worker so the main thread stays free for
+// rendering. Main thread: extract pixels → postMessage → Worker: NCC →
+// postMessage result back → main thread applies smoothed position.
+
+const _workerCode = `
+self.onmessage = function(e){
+  const {id, sL, ssw, pL, ppw, pph, skip} = e.data;
+  let ps=0,ps2=0,n=ppw*pph;
+  for(let i=0;i<n;i++){ps+=pL[i];ps2+=pL[i]*pL[i];}
+  const pm=ps/n, pv=ps2/n-pm*pm;
+  if(pv<1e-4){self.postMessage({id,score:0,bx:0,by:0});return;}
+  const psd=Math.sqrt(pv);
+  const ssh=Math.round(sL.length/ssw);
+  let best=-1,bx=0,by=0;
+  for(let y=0;y<=ssh-pph;y+=skip){
+    for(let x=0;x<=ssw-ppw;x+=skip){
+      let ss=0,ss2=0,cr=0;
+      for(let py=0;py<pph;py++){
+        const sr=(y+py)*ssw+x,pr=py*ppw;
+        for(let px=0;px<ppw;px++){
+          const sv=sL[sr+px],pv2=pL[pr+px];
+          ss+=sv;ss2+=sv*sv;cr+=sv*pv2;
+        }
+      }
+      const sm=ss/n,sv2=ss2/n-sm*sm;
+      if(sv2<1e-4)continue;
+      const sc=(cr/n-sm*pm)/(Math.sqrt(sv2)*psd);
+      if(sc>best){best=sc;bx=x;by=y;}
+    }
+  }
+  self.postMessage({id,score:best,bx,by});
+};`;
+
+const _workerBlob = new Blob([_workerCode],{type:'application/javascript'});
+const _workerURL  = URL.createObjectURL(_workerBlob);
+
+// Pool of workers — one per logical CPU (max 4)
+const _POOL_SIZE = Math.min(4, navigator.hardwareConcurrency||2);
+const _workers   = Array.from({length:_POOL_SIZE}, ()=>new Worker(_workerURL));
+const _wFree     = Array(_POOL_SIZE).fill(true); // which workers are idle
+const _pending   = new Map(); // blobId → {resolve, sx, sy, SC, ppw, pph}
+
+_workers.forEach((w,wi)=>{
+  w.onmessage = e=>{
+    _wFree[wi]=true;
+    const {id,score,bx,by}=e.data;
+    const job=_pending.get(id);
+    if(!job){_drainQueue();return;}
+    _pending.delete(id);
+    // Apply result to blob
+    const mb=managedBlobs.find(b=>b.id===id);
+    if(mb&&score>0.2){
+      const nx=job.sx+(bx+job.ppw/2)/job.SC;
+      const ny=job.sy+(by+job.pph/2)/job.SC;
+      const jump=Math.hypot(nx-mb.trackX,ny-mb.trackY);
+      const blend=jump>40?0.12:0.28;
+      mb.trackX=mb.trackX*(1-blend)+nx*blend;
+      mb.trackY=mb.trackY*(1-blend)+ny*blend;
+      mb.trackScore=mb.trackScore*0.8+score*0.2;
+      // Adaptive template
+      if(score>0.55&&_frameCount%8===0){
+        const tc=mb.trackCanvas,tctx2=tc.getContext('2d');
+        tctx2.globalAlpha=0.1;
+        tctx2.drawImage(vc,
+          Math.max(0,Math.round(mb.trackX-mb.trackW/2)),
+          Math.max(0,Math.round(mb.trackY-mb.trackH/2)),
+          mb.trackW,mb.trackH,0,0,tc.width,tc.height);
+        tctx2.globalAlpha=1;
+        mb._pLumaDirty=true;
+      }
+    }
+    _drainQueue();
+  };
+});
+
+const _jobQueue = []; // {blobId, sL, ssw, pL, ppw, pph, skip, meta}
+
+function _drainQueue(){
+  if(!_jobQueue.length)return;
+  for(let wi=0;wi<_POOL_SIZE;wi++){
+    if(!_wFree[wi])continue;
+    const job=_jobQueue.shift();
+    if(!job)break;
+    _wFree[wi]=false;
+    _workers[wi].postMessage(
+      {id:job.id,sL:job.sL,ssw:job.ssw,pL:job.pL,ppw:job.ppw,pph:job.pph,skip:job.skip},
+      [job.sL.buffer, job.pL.buffer]  // transfer ownership — zero copy
+    );
+  }
+}
+
+// Shared pixel-extraction canvases (main thread only)
+const _tsc  = document.createElement('canvas');
+const _tctx = _tsc.getContext('2d',{willReadFrequently:true});
+const _psc  = document.createElement('canvas');
+const _pctx = _psc.getContext('2d',{willReadFrequently:true});
+let _frameCount=0;
+
+function lumaFromCtx(ctx,w,h){
+  const d=ctx.getImageData(0,0,w,h).data,o=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++) o[i]=(d[i*4]*0.299+d[i*4+1]*0.587+d[i*4+2]*0.114)/255;
+  return o;
+}
+
+function updateTrackers(){
+  _frameCount++;
+  // Only run every 2nd frame — tracker is smoothed so visual diff is unnoticeable
+  if(_frameCount%2!==0) return;
+
+  for(const mb of managedBlobs){
+    if(!mb.trackCanvas||mb.state==='dead') continue;
+    // Skip if already waiting for a result for this blob
+    if(_pending.has(mb.id)) continue;
+    const pw=mb.trackW,ph=mb.trackH;
+    if(pw<4||ph<4) continue;
+    const SC=0.25;
+    const ppw=Math.max(2,Math.round(pw*SC)),pph=Math.max(2,Math.round(ph*SC));
+    const pad=Math.max(pw,ph)*1.0;
+    const sx=Math.max(0,Math.round(mb.trackX-pw/2-pad));
+    const sy=Math.max(0,Math.round(mb.trackY-ph/2-pad));
+    const sw=Math.min(W-sx,Math.round(pw+pad*2));
+    const sh=Math.min(H-sy,Math.round(ph+pad*2));
+    const ssw=Math.round(sw*SC),ssh=Math.round(sh*SC);
+    if(ssw<ppw+1||ssh<pph+1) continue;
+
+    // Extract search region pixels (main thread, fast)
+    _tsc.width=ssw;_tsc.height=ssh;
+    _tctx.drawImage(vc,sx,sy,sw,sh,0,0,ssw,ssh);
+    const sL=lumaFromCtx(_tctx,ssw,ssh);
+
+    // Extract patch luma if needed
+    if(!mb._pLuma||mb._pLumaDirty){
+      _psc.width=ppw;_psc.height=pph;
+      _pctx.drawImage(mb.trackCanvas,0,0,ppw,pph);
+      mb._pLuma=lumaFromCtx(_pctx,ppw,pph);
+      mb._pLumaDirty=false;
+    }
+    // Clone pLuma — it gets transferred to worker
+    const pL=mb._pLuma.slice();
+
+    _pending.set(mb.id,{sx,sy,SC,ppw,pph});
+    _jobQueue.push({id:mb.id,sL,ssw,pL,ppw,pph,skip:2,meta:{sx,sy,SC,ppw,pph}});
+  }
+  _drainQueue();
+}
+// ─── DRAW: FRAGMENT ───────────────────────────────────────────────────
+function drawFragments(base){
+  for(const mb of managedBlobs){
+    if(!mb.snap) continue;
+    if(!mb.manual && (mb.cx<0||mb.cx>W||mb.cy<0||mb.cy>H)){ mb.state='dead'; continue; }
+    const a = getBlobAlpha(mb)*base;
+    if(a<0.01) continue;
+
+    const fs = p.fragScale;
+    const fw = mb.snap.w * fs;
+    const fh = mb.snap.h * fs;
+
+    // Fragment box frozen at birth
+    const fcx   = mb.fragFcx;
+    const fcy   = mb.fragFcy;
+    const destX = fcx - fw/2;
+    const destY = fcy - fh/2;
+
+    // ── Display position: two-layer smooth ──
+    // Layer 1 (trackX/trackY): NCC result smoothed in updateTrackers
+    // Layer 2 (dispX/dispY): additional visual smoothing for flicker-free display
+    if(mb.dispX === undefined){ mb.dispX = mb.trackX; mb.dispY = mb.trackY; }
+    mb.dispX = mb.dispX*0.80 + mb.trackX*0.20;
+    mb.dispY = mb.dispY*0.80 + mb.trackY*0.20;
+    const tx = mb.dispX;
+    const ty = mb.dispY;
+
+    // Source region: live video at smoothed display position
+    const hw = mb.snap.w/2, hh = mb.snap.h/2;
+    const srcX = Math.max(0, Math.round(tx - hw));
+    const srcY = Math.max(0, Math.round(ty - hh));
+    const srcW = Math.min(mb.snap.w, W - srcX);
+    const srcH = Math.min(mb.snap.h, H - srcY);
+
+    // ── Line: from tx,ty → first crossing with fragment rect border ──
+    // Only draw if tracker is strictly outside the box
+    const outside = tx < destX || tx > destX+fw || ty < destY || ty > destY+fh;
+    let ex = fcx, ey = fcy, lineLen = 0, lineW = 0.5;
+    if(outside){
+      const rdx = fcx-tx, rdy = fcy-ty;
+      let bestT = Infinity;
+      function tryE(t, hx, hy){
+        if(t>1e-6 && t<bestT &&
+           hx>=destX-0.5 && hx<=destX+fw+0.5 &&
+           hy>=destY-0.5 && hy<=destY+fh+0.5){
+          bestT=t; ex=hx; ey=hy;
+        }
+      }
+      if(Math.abs(rdx)>0.01){
+        const tL=(destX   -tx)/rdx; tryE(tL, tx+tL*rdx, ty+tL*rdy);
+        const tR=(destX+fw-tx)/rdx; tryE(tR, tx+tR*rdx, ty+tR*rdy);
+      }
+      if(Math.abs(rdy)>0.01){
+        const tT=(destY   -ty)/rdy; tryE(tT, tx+tT*rdx, ty+tT*rdy);
+        const tB=(destY+fh-ty)/rdy; tryE(tB, tx+tB*rdx, ty+tB*rdy);
+      }
+      lineLen = Math.hypot(ex-tx, ey-ty);
+      lineW   = Math.max(0.5, Math.min(2.8, lineLen/90));
+    }
+
+    ectx.save();
+
+    // Fragment image from color canvas
+    ectx.globalAlpha = a*0.95;
+    if(srcW>2 && srcH>2)
+      ectx.drawImage(bwc, srcX,srcY,srcW,srcH, destX,destY,fw,fh);
+
+    // Fragment border + corner ticks
+    ectx.globalAlpha = a;
+    ectx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ectx.lineWidth = 0.7;
+    ectx.strokeRect(destX,destY,fw,fh);
+    const tc=9; ectx.strokeStyle='#fff'; ectx.lineWidth=1.8;
+    [[destX,destY,tc,0,0,tc],[destX+fw,destY,-tc,0,0,tc],
+     [destX,destY+fh,tc,0,0,-tc],[destX+fw,destY+fh,-tc,0,0,-tc]
+    ].forEach(([px,py,a1,b1,a2,b2])=>{
+      ectx.beginPath();ectx.moveTo(px+a1,py+b1);ectx.lineTo(px,py);ectx.lineTo(px+a2,py+b2);ectx.stroke();
+    });
+
+    // Line: only when strictly outside and crossing found
+    if(outside && lineLen > 2){
+      ectx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ectx.lineWidth = lineW;
+      ectx.beginPath();
+      ectx.moveTo(tx, ty);
+      ectx.lineTo(ex, ey);
+      ectx.stroke();
+    }
+
+    ectx.restore();
+  }
+  managedBlobs = managedBlobs.filter(b=>b.state!=='dead');
+}
+
+// ─── DRAW: TRAIL ──────────────────────────────────────────────────────
+function drawTrails(base){
+  trails.forEach(t=>{
+    const life=1-t.age/p.trl;
+    const s=Math.max(2, Math.min(t.w,t.h)*0.18*life);
+    ectx.strokeStyle=`rgba(255,255,255,${life*base*0.45})`;
+    ectx.lineWidth=0.7;
+    ectx.strokeRect(t.x-s/2, t.y-s/2, s, s);
+  });
+}
+
+// ─── DRAW: SKELETON ───────────────────────────────────────────────────
+function drawSkeleton(base){
+  const live=managedBlobs.filter(b=>b.state==='live');
+  if(live.length<2) return;
+  ectx.save();
+  ectx.globalAlpha=base*0.35;
+  ectx.strokeStyle='#fff'; ectx.lineWidth=0.6;
+  ectx.setLineDash([4,6]);
+  for(let i=0;i<live.length-1;i++){
+    ectx.beginPath(); ectx.moveTo(live[i].cx,live[i].cy); ectx.lineTo(live[i+1].cx,live[i+1].cy); ectx.stroke();
+  }
+  ectx.setLineDash([]);
+  live.forEach(mb=>{
+    ectx.strokeStyle='#fff'; ectx.lineWidth=1.2; const s=4;
+    ectx.strokeRect(mb.cx-s/2,mb.cy-s/2,s,s);
+  });
+  ectx.restore();
+}
+
+// ─── DRAW: OVERLAY ────────────────────────────────────────────────────
+function drawOverlay(diff){
+  const img=new ImageData(PW,PH);
+  for(let i=0;i<PW*PH;i++){
+    if(diff[i]===255){img.data[i*4]=255;img.data[i*4+1]=255;img.data[i*4+2]=255;img.data[i*4+3]=80;}
+  }
+  const tc=document.createElement('canvas'); tc.width=PW; tc.height=PH;
+  tc.getContext('2d').putImageData(img,0,0);
+  ectx.save(); ectx.globalAlpha=(p.opa/100)*0.25; ectx.drawImage(tc,0,0,W,H); ectx.restore();
+}
+
+// ─── DRAW: HEATMAP ────────────────────────────────────────────────────
+function updateHeat(diff){
+  for(let i=0;i<PW*PH;i++){
+    heatBuf[i]=diff[i]===255?Math.min(1,heatBuf[i]+0.04):heatBuf[i]*0.993;
+  }
+}
+function drawHeat(){
+  const img=new ImageData(PW,PH);
+  for(let i=0;i<PW*PH;i++){
+    const v=heatBuf[i]; if(v<0.01) continue;
+    const p4=i*4;
+    img.data[p4]  =Math.round(v<0.5?v*2*255:255);
+    img.data[p4+1]=Math.round(v<0.5?0:(v-0.5)*2*255);
+    img.data[p4+3]=Math.round(v*200);
+  }
+  const tc=document.createElement('canvas'); tc.width=PW; tc.height=PH;
+  tc.getContext('2d').putImageData(img,0,0);
+  ectx.save(); ectx.globalAlpha=(p.opa/100)*0.8; ectx.drawImage(tc,0,0,W,H); ectx.restore();
+}
+
+// ─── DETECTION ────────────────────────────────────────────────────────
+function getDiff(a,b,W,H,th){
+  const out=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++){
+    const p4=i*4;
+    out[i]=((Math.abs(a[p4]-b[p4])+Math.abs(a[p4+1]-b[p4+1])+Math.abs(a[p4+2]-b[p4+2]))/3)>th?255:0;
+  }
+  return out;
+}
+
+function detectBlobs(diff,W,H){
+  const step=3, vis=new Uint8Array(W*H), regions=[];
+  const minPx=(p.minSz*SCALE)|0;
+  const maxPx=(p.maxSz*SCALE)|0;
+  for(let y=0;y<H;y+=step){
+    for(let x=0;x<W;x+=step){
+      const i=y*W+x;
+      if(diff[i]===255&&!vis[i]){
+        const pts=bfs(diff,vis,x,y,W,H,step);
+        if(pts.length>4){
+          let sx=0,sy=0,mnX=W,mxX=0,mnY=H,mxY=0;
+          pts.forEach(([px,py])=>{sx+=px;sy+=py;if(px<mnX)mnX=px;if(px>mxX)mxX=px;if(py<mnY)mnY=py;if(py>mxY)mxY=py;});
+          const bw=mxX-mnX, bh=mxY-mnY;
+          if(bw>=minPx && bh>=minPx){
+            regions.push({cx:sx/pts.length,cy:sy/pts.length,minX:mnX,minY:mnY,maxX:mxX,maxY:mxY,w:bw,h:bh,n:pts.length});
+          }
+        }
+      }
+    }
+  }
+  regions.sort((a,b)=>b.n-a.n);
+  return mergeClose(regions.slice(0,28));
+}
+
+function bfs(diff,vis,sx,sy,W,H,step){
+  const pts=[],q=[[sx,sy]],max=700;
+  while(q.length&&pts.length<max){
+    const[x,y]=q.pop();
+    if(x<0||x>=W||y<0||y>=H) continue;
+    const i=y*W+x;
+    if(vis[i]||diff[i]!==255) continue;
+    vis[i]=1; pts.push([x,y]);
+    q.push([x+step,y],[x-step,y],[x,y+step],[x,y-step]);
+  }
+  return pts;
+}
+
+function mergeClose(blobs){
+  const used=new Array(blobs.length).fill(false), out=[];
+  for(let i=0;i<blobs.length;i++){
+    if(used[i]) continue;
+    let b={...blobs[i]};
+    for(let j=i+1;j<blobs.length;j++){
+      if(used[j]) continue;
+      const dist=Math.hypot(b.cx-blobs[j].cx,b.cy-blobs[j].cy);
+      const thresh=(Math.max(b.w,b.h)+Math.max(blobs[j].w,blobs[j].h))*0.85;
+      if(dist<thresh){
+        const t=b.n+blobs[j].n;
+        const mnX=Math.min(b.minX,blobs[j].minX), mxX=Math.max(b.maxX,blobs[j].maxX);
+        const mnY=Math.min(b.minY,blobs[j].minY), mxY=Math.max(b.maxY,blobs[j].maxY);
+        b={cx:(b.cx*b.n+blobs[j].cx*blobs[j].n)/t,cy:(b.cy*b.n+blobs[j].cy*blobs[j].n)/t,
+           minX:mnX,minY:mnY,maxX:mxX,maxY:mxY,w:mxX-mnX,h:mxY-mnY,n:t};
+        used[j]=true;
+      }
+    }
+    out.push(b);
+  }
+  return out.slice(0,20);
+}
+</script>
+</body>
+</html>
